@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { BookOpen, FileText, Loader2, Download, Printer, RotateCcw, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { calculateScore, getCorrectOptionText } from "@shared/scoring";
 import type { Language } from "@shared/types";
 
 type AppState = "upload" | "loading" | "quiz" | "results";
@@ -65,11 +66,7 @@ export default function Home() {
     { enabled: sessionId !== null && appState === "loading" }
   );
 
-  const getScore = () => {
-    return questions.reduce((score, q, idx) => {
-      return score + (answers[idx] === q.correctAnswer ? 1 : 0);
-    }, 0);
-  };
+  const getScore = () => calculateScore(questions, answers);
 
   const handleFileChange = (file: File) => {
     const maxSize = 1 * 1024 * 1024 * 1024; // 1GB
@@ -213,7 +210,7 @@ export default function Home() {
         id: q.id,
         question: q.questionText,
         options: [q.optionA, q.optionB, q.optionC, q.optionD],
-        correctAnswer: q.correctAnswer,
+        correctAnswer: getCorrectOptionText(q),
         explanation: q.explanation || '',
       }));
       setQuestions(mappedQuestions);
