@@ -2,8 +2,7 @@ import mammoth from "mammoth";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { parseOffice } = require("officeparser") as { parseOffice: (input: Buffer | string, callback: (data: string, err: unknown) => void, config?: object) => void };
+const { parseOffice } = require("officeparser") as typeof import("officeparser");
 
 export type SupportedFileType = "pdf" | "docx" | "doc" | "pptx" | "ppt" | "txt";
 
@@ -52,9 +51,8 @@ async function extractTextFromPDF(buffer: Buffer): Promise<string> {
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               for (const textObj of page.Texts) {
                 if (textObj.R && textObj.R[0] && textObj.R[0].T) {
-                  // Decode the text
-                  const decoded = decodeURIComponent(textObj.R[0].T);
-                  text.push(decoded);
+                  // pdf2json 4 returns decoded text; decoding again crashes on "%"
+                  text.push(textObj.R[0].T);
                 }
               }
             }
@@ -90,24 +88,13 @@ export async function extractTextFromBuffer(buffer: Buffer, fileType: SupportedF
     }
 
     if (fileType === "pptx" || fileType === "ppt") {
-      return await new Promise<string>((resolve, reject) => {
-        parseOffice(buffer, (data: unknown, err: unknown) => {
-          if (err) {
-            console.error("[PowerPoint Extraction] Error:", err);
-            // Fallback: try to extract text from buffer as UTF-8
-            const fallbackText = buffer.toString("utf-8").replace(/[^\x20-\x7E\u0600-\u06FF\n\r\t]/g, " ").trim();
-            if (fallbackText.length > 0) {
-              console.log("[PowerPoint Extraction] Using fallback extraction, length:", fallbackText.length);
-              return resolve(fallbackText);
-            }
-            return reject(new Error(String(err)));
-          }
-          // Handle case where data might not be a string
-          const text = typeof data === "string" ? data : String(data || "");
-          console.log("[PowerPoint Extraction] Extracted text length:", text.trim().length);
-          resolve(text.trim());
-        }, { fileType: fileType === "pptx" ? "pptx" : "ppt" });
-      });
+      if (fileType === "ppt") {
+        throw new Error("صيغة PPT القديمة غير مدعومة. يرجى حفظ الملف بصيغة PPTX ثم رفعه.");
+      }
+      const ast = await parseOffice(buffer, { fileType: "pptx" });
+      const text = ast.toText().trim();
+      console.log("[PowerPoint Extraction] Extracted text length:", text.length);
+      return text;
     }
 
     throw new Error(`Unsupported file type: ${fileType}`);
